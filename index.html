@@ -389,6 +389,11 @@
       font-family: inherit;
     }
 
+    input.nominal-input {
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
     input:focus, select:focus {
       outline: none;
       border-color: var(--primary);
@@ -767,6 +772,95 @@
       border-top: 1px solid var(--border);
     }
 
+    /* Popup Modal Notifikasi */
+    .popup-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.48);
+      backdrop-filter: blur(3px);
+      z-index: 3500;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .popup-backdrop.show {
+      display: flex;
+    }
+
+    .popup-card {
+      width: 100%;
+      max-width: 360px;
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+      border: 1px solid var(--border);
+      text-align: center;
+      animation: popIn 0.18s ease-out;
+    }
+
+    @keyframes popIn {
+      from {
+        opacity: 0;
+        transform: scale(0.94) translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    .popup-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.35rem;
+      font-weight: 800;
+      margin: 0 auto 10px;
+      background: var(--income-bg);
+      color: var(--income);
+    }
+
+    .popup-icon.warn {
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+
+    .popup-icon.err {
+      background: var(--expense-bg);
+      color: var(--expense);
+    }
+
+    .popup-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      margin: 0 0 6px;
+    }
+
+    .popup-msg {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 16px;
+      white-space: pre-line;
+    }
+
+    .popup-btn {
+      width: 100%;
+      border: none;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.9rem;
+      padding: 11px;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
     .toast {
       position: fixed;
       bottom: 20px;
@@ -898,12 +992,12 @@
           <form id="txForm" onsubmit="handleSaveTransaction(event)">
             <div class="form-group">
               <label for="amount">Nominal (Rp)</label>
-              <input type="number" id="amount" min="1" step="any" placeholder="Contoh: 25000" required />
+              <input type="text" inputmode="numeric" class="nominal-input" id="amount" placeholder="Contoh: 5.000" required />
               <div class="preset-row">
-                <button type="button" class="chip-btn" onclick="addPreset(10000)">+10rb</button>
-                <button type="button" class="chip-btn" onclick="addPreset(20000)">+20rb</button>
-                <button type="button" class="chip-btn" onclick="addPreset(50000)">+50rb</button>
-                <button type="button" class="chip-btn" onclick="addPreset(100000)">+100rb</button>
+                <button type="button" class="chip-btn" onclick="addPreset(10000)">+10.000</button>
+                <button type="button" class="chip-btn" onclick="addPreset(20000)">+20.000</button>
+                <button type="button" class="chip-btn" onclick="addPreset(50000)">+50.000</button>
+                <button type="button" class="chip-btn" onclick="addPreset(100000)">+100.000</button>
                 <button type="button" class="chip-btn" onclick="clearAmount()">Clear</button>
               </div>
             </div>
@@ -1000,7 +1094,7 @@
               <option value="Kesehatan">Kesehatan</option>
               <option value="Lainnya">Lainnya</option>
             </select>
-            <input type="number" id="budgetAmount" min="0" placeholder="Batas Rp (0=hapus)" />
+            <input type="text" inputmode="numeric" class="nominal-input" id="budgetAmount" placeholder="Batas (0=hapus)" />
             <button type="button" class="btn-secondary" onclick="saveBudgetLimit()">Atur</button>
           </div>
           <div style="font-size:0.75rem; color:var(--muted);">
@@ -1091,6 +1185,16 @@
     </div>
   </main>
 
+  <!-- Popup Notifikasi Aksi -->
+  <div class="popup-backdrop" id="popupModal" onclick="handleBackdropClick(event)">
+    <div class="popup-card">
+      <div class="popup-icon" id="popupIcon">✓</div>
+      <h3 class="popup-title" id="popupTitle">Berhasil</h3>
+      <div class="popup-msg" id="popupMsg">Operasi selesai.</div>
+      <button type="button" class="popup-btn" onclick="closePopup()">Oke</button>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script type="module">
@@ -1138,6 +1242,67 @@
     let gasQueue = loadJSON(QUEUE_KEY, []);
     let enteredPin = "";
     let deferredPrompt = null;
+    let popupTimer = null;
+
+    // Format ribuan dengan titik (contoh: 5000 -> 5.000)
+    function formatDots(num) {
+      const digits = String(num ?? "").replace(/\D/g, "");
+      if (!digits) return "";
+      return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    }
+
+    function parseNominal(val) {
+      const digits = String(val ?? "").replace(/\D/g, "");
+      return digits ? Number(digits) : 0;
+    }
+
+    function setNominalInputValue(inputEl, num) {
+      inputEl.value = num > 0 ? formatDots(num) : "";
+    }
+
+    // Pasang listener otomatis ke semua input nominal
+    document.querySelectorAll(".nominal-input").forEach((inp) => {
+      inp.addEventListener("input", () => {
+        const cursorEnd = inp.value.length;
+        inp.value = formatDots(inp.value);
+        try {
+          inp.setSelectionRange(cursorEnd, cursorEnd);
+        } catch {}
+      });
+    });
+
+    // Popup Notifikasi + Toast
+    function showPopup(title, message, variant = "ok", autoCloseMs = 2400) {
+      const modal = document.getElementById("popupModal");
+      const icon = document.getElementById("popupIcon");
+      document.getElementById("popupTitle").textContent = title;
+      document.getElementById("popupMsg").textContent = message;
+
+      icon.className = "popup-icon" + (variant === "warn" ? " warn" : variant === "err" ? " err" : "");
+      icon.textContent = variant === "ok" ? "✓" : variant === "warn" ? "!" : "✕";
+
+      modal.classList.add("show");
+      if (popupTimer) clearTimeout(popupTimer);
+      if (autoCloseMs > 0) {
+        popupTimer = setTimeout(() => closePopup(), autoCloseMs);
+      }
+    }
+
+    window.closePopup = function () {
+      if (popupTimer) clearTimeout(popupTimer);
+      document.getElementById("popupModal").classList.remove("show");
+    };
+
+    window.handleBackdropClick = function (e) {
+      if (e.target.id === "popupModal") closePopup();
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2600);
+    }
 
     // Setup PWA Manifest dinamis untuk Add to Home Screen
     (function initPWAManifest() {
@@ -1175,6 +1340,7 @@
       await deferredPrompt.userChoice;
       deferredPrompt = null;
       document.getElementById("installPwaBtn").style.display = "none";
+      showPopup("Aplikasi Diinstall", "KeuanganKu siap diakses dari layar utama perangkat Anda.", "ok");
     };
 
     function loadJSON(key, fallback) {
@@ -1244,18 +1410,19 @@
     window.updatePin = function () {
       const val = document.getElementById("newPinInput").value.trim();
       if (!/^\d{4,8}$/.test(val)) {
-        showToast("PIN harus 4 sampai 8 digit angka");
+        showPopup("PIN Tidak Valid", "PIN harus terdiri dari 4 sampai 8 digit angka.", "warn");
         return;
       }
       localStorage.setItem(PIN_KEY, val);
       document.getElementById("newPinInput").value = "";
       renderPinDots();
-      showToast("PIN berhasil diperbarui");
+      showPopup("PIN Diperbarui", "PIN kunci aplikasi berhasil disimpan.", "ok");
     };
 
     window.toggleAutoLock = function () {
       const checked = document.getElementById("autoLockToggle").checked;
       localStorage.setItem(AUTOLOCK_KEY, checked ? "1" : "0");
+      showToast(checked ? "Auto-kunci PIN aktif" : "Auto-kunci PIN nonaktif");
     };
 
     document.addEventListener("visibilitychange", () => {
@@ -1271,16 +1438,13 @@
       db = getDatabase(app);
       setStatus("Terhubung", "#4ade80");
 
-      onValue(
-        ref(db, ".info/connected"),
-        (snap) => {
-          if (snap.val() === true) {
-            setStatus("Firebase OK", "#4ade80");
-          } else {
-            setStatus("Terputus", "#facc15");
-          }
+      onValue(ref(db, ".info/connected"), (snap) => {
+        if (snap.val() === true) {
+          setStatus("Firebase OK", "#4ade80");
+        } else {
+          setStatus("Terputus", "#facc15");
         }
-      );
+      });
 
       onValue(
         ref(db, "transactions"),
@@ -1342,11 +1506,10 @@
         setStatus("Offline", "#f87171");
         btn.disabled = false;
         btn.textContent = "Tes Koneksi";
-        showToast("Perangkat sedang offline");
+        showPopup("Koneksi Terputus", "Perangkat sedang offline, tidak dapat menguji server.", "err");
         return;
       }
 
-      // 1. Uji tulis & hapus cepat ke Firebase Realtime Database
       let fbOk = false;
       setConnIndicator("fb", "testing", "Menguji...", "Menguji tulis/hapus node Firebase...");
       if (!db) {
@@ -1357,7 +1520,9 @@
           const pingRef = ref(db, "_connection_test/ping");
           await Promise.race([
             set(pingRef, { ts: Date.now() }),
-            new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout 8 detik (cek Rules/URL DB)")), 8000))
+            new Promise((_, reject) =>
+              setTimeout(() => reject(new Error("Timeout 8 detik (cek Rules/URL DB)")), 8000)
+            )
           ]);
           await remove(pingRef);
           const ms = Math.round(performance.now() - t0);
@@ -1368,7 +1533,6 @@
         }
       }
 
-      // 2. Uji GET ke Google Apps Script Web App
       let gasOk = false;
       setConnIndicator("gas", "testing", "Menguji...", "Menghubungi Web App Google Sheets...");
       const g0 = performance.now();
@@ -1397,30 +1561,26 @@
         );
       }
 
-      // Perbarui status utama di header
-      if (fbOk && gasOk) {
-        setStatus("Semua Terhubung", "#4ade80");
-        showToast("Firebase & Google Sheets terhubung!");
-      } else if (fbOk || gasOk) {
-        setStatus("Sebagian OK", "#facc15");
-        showToast("Salah satu layanan belum terhubung, cek detail.");
-      } else {
-        setStatus("Gagal Terhubung", "#f87171");
-        showToast("Koneksi Firebase & GAS gagal.");
-      }
-
       document.getElementById("lastTestTime").textContent =
         "Terakhir diuji: " + new Date().toLocaleTimeString("id-ID");
       btn.disabled = false;
       btn.textContent = "Tes Koneksi";
-    };
 
-    function showToast(msg) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.classList.add("show");
-      setTimeout(() => el.classList.remove("show"), 2600);
-    }
+      if (fbOk && gasOk) {
+        setStatus("Semua Terhubung", "#4ade80");
+        showPopup("Koneksi Terhubung", "Firebase Realtime DB dan Google Apps Script (Sheets) aktif dan siap.", "ok");
+      } else if (fbOk || gasOk) {
+        setStatus("Sebagian OK", "#facc15");
+        showPopup(
+          "Koneksi Sebagian",
+          `Firebase: ${fbOk ? "Terhubung" : "Gagal"}\nGoogle Sheets (GAS): ${gasOk ? "Terhubung" : "Gagal"}`,
+          "warn"
+        );
+      } else {
+        setStatus("Gagal Terhubung", "#f87171");
+        showPopup("Gagal Terhubung", "Koneksi ke Firebase maupun Google Sheets belum berhasil.", "err");
+      }
+    };
 
     function formatRupiah(num) {
       return new Intl.NumberFormat("id-ID", {
@@ -1451,7 +1611,8 @@
 
     window.addPreset = function (val) {
       const input = document.getElementById("amount");
-      input.value = (Number(input.value) || 0) + val;
+      const current = parseNominal(input.value);
+      setNominalInputValue(input, current + val);
     };
 
     window.clearAmount = function () {
@@ -1505,17 +1666,20 @@
 
     window.addEventListener("online", () => {
       flushGasQueue();
-      showToast("Koneksi pulih — antrean disinkronkan");
+      showPopup("Koneksi Pulih", "Antrean transaksi yang tertunda sedang disinkronkan ke Google Sheets.", "ok");
     });
 
     // Simpan / Edit Transaksi & Transfer
     window.handleSaveTransaction = async function (event) {
       event.preventDefault();
-      const amount = Number(document.getElementById("amount").value);
+      const amount = parseNominal(document.getElementById("amount").value);
       const date = document.getElementById("date").value;
       const note = document.getElementById("note").value.trim();
 
-      if (!amount || amount <= 0 || !date) return;
+      if (!amount || amount <= 0 || !date) {
+        showPopup("Nominal Kosong", "Masukkan nominal transaksi lebih dari 0.", "warn");
+        return;
+      }
 
       let category = document.getElementById("category").value;
       let wallet = document.getElementById("wallet").value;
@@ -1525,7 +1689,7 @@
         wallet = document.getElementById("fromWallet").value;
         toWallet = document.getElementById("toWallet").value;
         if (wallet === toWallet) {
-          showToast("Dompet asal dan tujuan tidak boleh sama");
+          showPopup("Dompet Sama", "Pilih dompet asal dan dompet tujuan yang berbeda.", "warn");
           return;
         }
         category = "Transfer Saldo";
@@ -1555,18 +1719,31 @@
       saveJSON(LOCAL_KEY, transactions);
       renderAll();
 
+      let fbSaved = false;
       if (db) {
         try {
           await set(ref(db, "transactions/" + id), record);
+          fbSaved = true;
         } catch (err) {
           console.error("Firebase save error:", err);
         }
       }
 
-      await sendToGAS({ action: isEdit ? "edit" : "add", data: record });
+      const gasSent = await sendToGAS({ action: isEdit ? "edit" : "add", data: record });
 
       cancelEdit();
-      showToast(isEdit ? "Transaksi diperbarui" : "Transaksi tersimpan");
+
+      const labelJenis =
+        record.type === "income" ? "Pemasukan" : record.type === "transfer" ? "Transfer" : "Pengeluaran";
+      const labelDompet =
+        record.type === "transfer" ? `${record.wallet} → ${record.toWallet}` : record.wallet;
+      const syncInfo = `Firebase: ${fbSaved ? "Tersimpan" : "Lokal"} • Sheets: ${gasSent ? "Terkirim" : "Antrean"}`;
+
+      showPopup(
+        isEdit ? "Transaksi Diperbarui" : "Transaksi Tersimpan",
+        `${labelJenis} • ${record.category}\nNominal: ${formatRupiah(record.amount)}\nAkun: ${labelDompet}\n\n${syncInfo}`,
+        "ok"
+      );
     };
 
     window.startEditTransaction = function (id) {
@@ -1575,7 +1752,7 @@
 
       editingId = tx.id;
       setType(tx.type || "expense");
-      document.getElementById("amount").value = tx.amount;
+      setNominalInputValue(document.getElementById("amount"), tx.amount);
       document.getElementById("date").value = tx.date;
       document.getElementById("note").value = tx.note || "";
 
@@ -1590,6 +1767,7 @@
       document.getElementById("formTitle").textContent = "Edit Transaksi";
       document.getElementById("submitBtn").textContent = "Simpan Perubahan";
       document.getElementById("editBanner").classList.add("show");
+      showToast("Mode edit aktif — ubah data lalu klik Simpan Perubahan");
       window.scrollTo({ top: 0, behavior: "smooth" });
     };
 
@@ -1619,13 +1797,13 @@
       }
 
       await sendToGAS({ action: "delete", id });
-      showToast("Transaksi dihapus");
+      showPopup("Transaksi Dihapus", "Data transaksi telah dihapus dari daftar dan disinkronkan.", "ok");
     };
 
     // Pengaturan Anggaran Bulanan (Budget Limit)
     window.saveBudgetLimit = async function () {
       const cat = document.getElementById("budgetCategory").value;
-      const amt = Number(document.getElementById("budgetAmount").value);
+      const amt = parseNominal(document.getElementById("budgetAmount").value);
 
       if (amt <= 0) {
         delete budgets[cat];
@@ -1643,7 +1821,12 @@
           console.error(err);
         }
       }
-      showToast(amt <= 0 ? `Batas anggaran ${cat} dihapus` : `Anggaran ${cat} diatur`);
+
+      if (amt <= 0) {
+        showPopup("Anggaran Dihapus", `Batas anggaran untuk kategori ${cat} telah dihapus.`, "ok");
+      } else {
+        showPopup("Anggaran Disimpan", `Batas anggaran ${cat} diatur menjadi ${formatRupiah(amt)} / bulan.`, "ok");
+      }
     };
 
     window.syncAllToGAS = async function () {
@@ -1652,7 +1835,7 @@
       saveJSON(QUEUE_KEY, gasQueue);
       updateQueueBadge();
       await sendToGAS({ action: "sync_all", records: transactions }, false);
-      showToast("Sinkronisasi ke Google Sheets selesai");
+      showPopup("Sinkronisasi Selesai", `Seluruh ${transactions.length} transaksi telah dikirim ke Google Sheets.`, "ok");
     };
 
     window.resetFilters = function () {
@@ -1660,6 +1843,7 @@
       document.getElementById("filterWallet").value = "all";
       document.getElementById("filterMonth").value = "";
       renderAll();
+      showToast("Filter direset");
     };
 
     function getFilteredTransactions() {
@@ -1858,13 +2042,13 @@
 
     window.exportToExcel = function () {
       if (typeof XLSX === "undefined") {
-        showToast("Pustaka Excel belum termuat, cek koneksi internet");
+        showPopup("Pustaka Belum Siap", "Pustaka Excel belum termuat, pastikan koneksi internet aktif.", "warn");
         return;
       }
 
       const filtered = getFilteredTransactions();
       if (filtered.length === 0) {
-        showToast("Tidak ada data transaksi untuk di-export");
+        showPopup("Data Kosong", "Tidak ada data transaksi untuk di-export ke Excel.", "warn");
         return;
       }
 
@@ -1884,8 +2068,9 @@
       XLSX.utils.book_append_sheet(wb, ws, "Transaksi Keuangan");
 
       const monthTag = document.getElementById("filterMonth").value || "Semua_Periode";
-      XLSX.writeFile(wb, `Keuangan_Pribadi_${monthTag}.xlsx`);
-      showToast("Laporan Excel (.xlsx) berhasil diunduh");
+      const fileName = `Keuangan_Pribadi_${monthTag}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      showPopup("Export Berhasil", `Laporan Excel (${fileName}) telah diunduh.`, "ok");
     };
 
     window.exportBackupJSON = function () {
@@ -1897,11 +2082,12 @@
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
+      const fileName = `Backup_Keuangan_${new Date().toISOString().slice(0, 10)}.json`;
       a.href = url;
-      a.download = `Backup_Keuangan_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = fileName;
       a.click();
       URL.revokeObjectURL(url);
-      showToast("Backup JSON berhasil diunduh");
+      showPopup("Backup Berhasil", `File cadangan ${fileName} berhasil diunduh.`, "ok");
     };
 
     window.importBackupJSON = function (event) {
@@ -1934,9 +2120,9 @@
           }
 
           await sendToGAS({ action: "sync_all", records: transactions }, true);
-          showToast("Restore data berhasil");
+          showPopup("Restore Berhasil", `${transactions.length} data transaksi berhasil dipulihkan.`, "ok");
         } catch {
-          showToast("File backup JSON tidak valid");
+          showPopup("File Tidak Valid", "Pastikan file yang dipilih adalah file backup JSON yang sesuai.", "err");
         } finally {
           event.target.value = "";
         }
