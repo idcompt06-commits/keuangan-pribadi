@@ -489,6 +489,42 @@
       display: flex;
     }
 
+    /* Kelola Kategori Kustom */
+    .cat-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .cat-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: #f1f5f9;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .cat-del-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 800;
+      cursor: pointer;
+      padding: 0 2px;
+      line-height: 1;
+    }
+
+    .cat-del-btn:hover {
+      color: var(--expense);
+    }
+
     /* Panel Tes Koneksi */
     .conn-list {
       display: flex;
@@ -1052,6 +1088,21 @@
           </form>
         </section>
 
+        <!-- Menu Tambah & Kelola Kategori Transaksi -->
+        <section class="card" id="categoryManagerCard">
+          <h2 class="card-title">Tambah Kategori Transaksi</h2>
+          <div class="setting-row">
+            <select id="newCatType" style="max-width:132px;" onchange="renderCustomCategoryChips()">
+              <option value="expense">Pengeluaran</option>
+              <option value="income">Pemasukan</option>
+            </select>
+            <input type="text" id="newCatName" maxlength="32" placeholder="Nama kategori baru..." />
+            <button type="button" class="btn-secondary" onclick="addCustomCategory()">Tambah</button>
+          </div>
+          <div style="font-size:0.74rem; color:var(--muted);">Kategori kustom (klik ✕ untuk menghapus):</div>
+          <div class="cat-tags" id="customCatChips"></div>
+        </section>
+
         <!-- Menu Tes Koneksi Server (Firebase & GAS) -->
         <section class="card" id="connectionCard">
           <div class="card-title">
@@ -1086,14 +1137,7 @@
         <section class="card">
           <h2 class="card-title">Anggaran Bulanan per Kategori</h2>
           <div class="setting-row">
-            <select id="budgetCategory">
-              <option value="Konsumsi">Konsumsi</option>
-              <option value="Transportasi">Transportasi</option>
-              <option value="Tagihan & Pulsa">Tagihan & Pulsa</option>
-              <option value="Kebutuhan Rumah">Kebutuhan Rumah</option>
-              <option value="Kesehatan">Kesehatan</option>
-              <option value="Lainnya">Lainnya</option>
-            </select>
+            <select id="budgetCategory"></select>
             <input type="text" inputmode="numeric" class="nominal-input" id="budgetAmount" placeholder="Batas (0=hapus)" />
             <button type="button" class="btn-secondary" onclick="saveBudgetLimit()">Atur</button>
           </div>
@@ -1224,12 +1268,13 @@
 
     const LOCAL_KEY = "keuangan_pribadi_imam84_v3";
     const BUDGET_KEY = "keuangan_pribadi_budgets_v1";
+    const CUSTOM_CAT_KEY = "keuangan_pribadi_custom_cats_v1";
     const QUEUE_KEY = "keuangan_pribadi_gas_queue_v1";
     const PIN_KEY = "keuangan_pribadi_pin_v2";
     const AUTOLOCK_KEY = "keuangan_pribadi_autolock_v1";
     const DEFAULT_PIN = "5584";
 
-    const CATEGORIES = {
+    const DEFAULT_CATEGORIES = {
       expense: ["Konsumsi", "Transportasi", "Tagihan & Pulsa", "Kebutuhan Rumah", "Kesehatan", "Lainnya"],
       income: ["Gaji / Tunjangan", "Honor / Jasa", "Bonus", "Hasil Usaha", "Lainnya"],
       transfer: ["Pindah Saldo"]
@@ -1239,10 +1284,107 @@
     let editingId = null;
     let transactions = loadJSON(LOCAL_KEY, []);
     let budgets = loadJSON(BUDGET_KEY, {});
+    let customCategories = loadJSON(CUSTOM_CAT_KEY, { expense: [], income: [] });
     let gasQueue = loadJSON(QUEUE_KEY, []);
     let enteredPin = "";
     let deferredPrompt = null;
     let popupTimer = null;
+
+    function getCategoriesForType(type) {
+      if (type === "transfer") return DEFAULT_CATEGORIES.transfer;
+      const base = DEFAULT_CATEGORIES[type] || [];
+      const extra = Array.isArray(customCategories[type]) ? customCategories[type] : [];
+      return Array.from(new Set([...base, ...extra]));
+    }
+
+    function populateBudgetCategories() {
+      const sel = document.getElementById("budgetCategory");
+      const prev = sel.value;
+      const expCats = getCategoriesForType("expense");
+      sel.innerHTML = expCats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+      if (prev && expCats.includes(prev)) {
+        sel.value = prev;
+      }
+    }
+
+    window.renderCustomCategoryChips = function () {
+      const type = document.getElementById("newCatType").value || "expense";
+      const list = Array.isArray(customCategories[type]) ? customCategories[type] : [];
+      const container = document.getElementById("customCatChips");
+      if (list.length === 0) {
+        container.innerHTML = `<span style="font-size:0.74rem; color:var(--muted);">Belum ada kategori kustom untuk ${type === "income" ? "Pemasukan" : "Pengeluaran"}.</span>`;
+        return;
+      }
+      container.innerHTML = list
+        .map(
+          (cat) => `
+          <span class="cat-chip">
+            <span>${escapeHtml(cat)}</span>
+            <button type="button" class="cat-del-btn" title="Hapus kategori" onclick="deleteCustomCategory('${type}', '${encodeURIComponent(cat)}')">✕</button>
+          </span>`
+        )
+        .join("");
+    };
+
+    window.addCustomCategory = async function () {
+      const type = document.getElementById("newCatType").value || "expense";
+      const rawName = document.getElementById("newCatName").value.trim().replace(/\s+/g, " ");
+      if (!rawName) {
+        showPopup("Nama Kosong", "Masukkan nama kategori terlebih dahulu.", "warn");
+        return;
+      }
+
+      const existingAll = getCategoriesForType(type).map((c) => c.toLowerCase());
+      if (existingAll.includes(rawName.toLowerCase())) {
+        showPopup("Kategori Sudah Ada", `Kategori "${rawName}" sudah terdaftar.`, "warn");
+        return;
+      }
+
+      if (!Array.isArray(customCategories[type])) customCategories[type] = [];
+      customCategories[type].push(rawName);
+      saveJSON(CUSTOM_CAT_KEY, customCategories);
+      document.getElementById("newCatName").value = "";
+
+      populateCategories();
+      populateBudgetCategories();
+      renderCustomCategoryChips();
+
+      if (db) {
+        try {
+          await set(ref(db, "categories"), customCategories);
+        } catch (err) {
+          console.error("Firebase categories save error:", err);
+        }
+      }
+
+      showPopup(
+        "Kategori Ditambahkan",
+        `Kategori "${rawName}" berhasil ditambahkan ke ${type === "income" ? "Pemasukan" : "Pengeluaran"}.`,
+        "ok"
+      );
+    };
+
+    window.deleteCustomCategory = async function (type, encodedCat) {
+      const cat = decodeURIComponent(encodedCat);
+      if (!confirm(`Hapus kategori kustom "${cat}"?`)) return;
+
+      customCategories[type] = (customCategories[type] || []).filter((c) => c !== cat);
+      saveJSON(CUSTOM_CAT_KEY, customCategories);
+
+      populateCategories();
+      populateBudgetCategories();
+      renderCustomCategoryChips();
+
+      if (db) {
+        try {
+          await set(ref(db, "categories"), customCategories);
+        } catch (err) {
+          console.error("Firebase categories delete error:", err);
+        }
+      }
+
+      showPopup("Kategori Dihapus", `Kategori kustom "${cat}" telah dihapus.`, "ok");
+    };
 
     // Format ribuan dengan titik (contoh: 5000 -> 5.000)
     function formatDots(num) {
@@ -1260,7 +1402,6 @@
       inputEl.value = num > 0 ? formatDots(num) : "";
     }
 
-    // Pasang listener otomatis ke semua input nominal
     document.querySelectorAll(".nominal-input").forEach((inp) => {
       inp.addEventListener("input", () => {
         const cursorEnd = inp.value.length;
@@ -1431,7 +1572,7 @@
       }
     });
 
-    // Firebase Realtime Database (Transaksi + Anggaran)
+    // Firebase Realtime Database (Transaksi + Anggaran + Kategori Kustom)
     let db = null;
     try {
       const app = initializeApp(firebaseConfig);
@@ -1473,6 +1614,20 @@
           budgets = val;
           saveJSON(BUDGET_KEY, budgets);
           renderRecapAndChart();
+        }
+      });
+
+      onValue(ref(db, "categories"), (snapshot) => {
+        const val = snapshot.val();
+        if (val && typeof val === "object") {
+          customCategories = {
+            expense: Array.isArray(val.expense) ? val.expense : [],
+            income: Array.isArray(val.income) ? val.income : []
+          };
+          saveJSON(CUSTOM_CAT_KEY, customCategories);
+          populateCategories();
+          populateBudgetCategories();
+          renderCustomCategoryChips();
         }
       });
     } catch (e) {
@@ -1592,9 +1747,12 @@
 
     function populateCategories() {
       const select = document.getElementById("category");
-      select.innerHTML = (CATEGORIES[currentType] || [])
-        .map((c) => `<option value="${c}">${c}</option>`)
-        .join("");
+      const prev = select.value;
+      const cats = getCategoriesForType(currentType);
+      select.innerHTML = cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+      if (prev && cats.includes(prev)) {
+        select.value = prev;
+      }
     }
 
     window.setType = function (type) {
@@ -1760,7 +1918,14 @@
         document.getElementById("fromWallet").value = tx.wallet || "Bank / Transfer";
         document.getElementById("toWallet").value = tx.toWallet || "Tunai";
       } else {
-        document.getElementById("category").value = tx.category;
+        const catSel = document.getElementById("category");
+        if (tx.category && !Array.from(catSel.options).some((o) => o.value === tx.category)) {
+          const opt = document.createElement("option");
+          opt.value = tx.category;
+          opt.textContent = tx.category;
+          catSel.appendChild(opt);
+        }
+        catSel.value = tx.category;
         document.getElementById("wallet").value = tx.wallet || "Tunai";
       }
 
@@ -2077,6 +2242,7 @@
       const payload = {
         exportedAt: new Date().toISOString(),
         budgets,
+        customCategories,
         transactions
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -2108,6 +2274,17 @@
             saveJSON(BUDGET_KEY, budgets);
           }
 
+          if (parsed.customCategories && typeof parsed.customCategories === "object") {
+            customCategories = {
+              expense: Array.isArray(parsed.customCategories.expense) ? parsed.customCategories.expense : [],
+              income: Array.isArray(parsed.customCategories.income) ? parsed.customCategories.income : []
+            };
+            saveJSON(CUSTOM_CAT_KEY, customCategories);
+            populateCategories();
+            populateBudgetCategories();
+            renderCustomCategoryChips();
+          }
+
           renderAll();
 
           if (db) {
@@ -2117,6 +2294,7 @@
             });
             await set(ref(db, "transactions"), mapObj);
             await set(ref(db, "budgets"), budgets);
+            await set(ref(db, "categories"), customCategories);
           }
 
           await sendToGAS({ action: "sync_all", records: transactions }, true);
@@ -2147,6 +2325,8 @@
     renderPinDots();
     updateQueueBadge();
     populateCategories();
+    populateBudgetCategories();
+    renderCustomCategoryChips();
     renderAll();
     flushGasQueue();
   </script>
