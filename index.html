@@ -1,0 +1,1968 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="KeuanganKu" />
+  <link id="pwaManifest" rel="manifest" />
+  <title>Keuangan Pribadi — Imam Syafii</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --income: #16a34a;
+      --income-bg: #dcfce7;
+      --expense: #dc2626;
+      --expense-bg: #fee2e2;
+      --transfer: #2563eb;
+      --transfer-bg: #dbeafe;
+      --warn: #d97706;
+      --warn-bg: #fef3c7;
+      --border: #e2e8f0;
+      --radius: 16px;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 44px;
+      line-height: 1.45;
+    }
+
+    /* Layar Kunci PIN */
+    .lock-screen {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(155deg, #0f172a 0%, #0f766e 100%);
+      color: #fff;
+      z-index: 2000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .lock-screen.hidden {
+      display: none;
+    }
+
+    .lock-box {
+      width: 100%;
+      max-width: 340px;
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 24px;
+      padding: 24px 20px;
+      text-align: center;
+    }
+
+    .lock-title {
+      font-size: 1.18rem;
+      font-weight: 800;
+      margin: 0 0 4px;
+    }
+
+    .lock-sub {
+      font-size: 0.78rem;
+      opacity: 0.85;
+      margin-bottom: 18px;
+    }
+
+    .pin-display {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .pin-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.65);
+      background: transparent;
+      transition: 0.15s ease;
+    }
+
+    .pin-dot.filled {
+      background: #4ade80;
+      border-color: #4ade80;
+      transform: scale(1.1);
+    }
+
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .key-btn {
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 1.2rem;
+      font-weight: 700;
+      padding: 14px 0;
+      border-radius: 14px;
+      cursor: pointer;
+    }
+
+    .key-btn:active {
+      background: rgba(255, 255, 255, 0.28);
+      transform: scale(0.97);
+    }
+
+    .key-btn.small-text {
+      font-size: 0.82rem;
+    }
+
+    .lock-error {
+      min-height: 20px;
+      font-size: 0.78rem;
+      color: #fca5a5;
+      margin-top: 12px;
+      font-weight: 600;
+    }
+
+    /* Header & Ringkasan */
+    .topbar {
+      background: linear-gradient(135deg, #0f172a 0%, #0f766e 100%);
+      color: #ffffff;
+      padding: 20px 18px 28px;
+      border-bottom-left-radius: 24px;
+      border-bottom-right-radius: 24px;
+    }
+
+    .topbar-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .app-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .app-sub {
+      font-size: 0.75rem;
+      opacity: 0.85;
+      margin-top: 2px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4ade80;
+    }
+
+    .lock-icon-btn {
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    @media (min-width: 640px) {
+      .summary-grid {
+        grid-template-columns: 1.35fr 1fr 1fr;
+      }
+    }
+
+    .stat-card {
+      background: rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: var(--radius);
+      padding: 13px 15px;
+    }
+
+    .stat-label {
+      font-size: 0.74rem;
+      opacity: 0.85;
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: 1.28rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    /* Rincian Saldo per Dompet */
+    .wallet-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .wallet-pill {
+      background: rgba(15, 23, 42, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 9px 10px;
+    }
+
+    .wallet-name {
+      font-size: 0.69rem;
+      opacity: 0.82;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .wallet-amt {
+      font-size: 0.86rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: -14px auto 0;
+      padding: 0 14px;
+    }
+
+    .layout-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    @media (min-width: 840px) {
+      .layout-grid {
+        grid-template-columns: 375px 1fr;
+        align-items: start;
+      }
+    }
+
+    .side-stack, .main-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+
+    .card-title {
+      font-size: 0.98rem;
+      font-weight: 700;
+      margin: 0 0 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* Switch 3 Tab: Pengeluaran, Pemasukan, Transfer */
+    .type-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+    }
+
+    .type-btn {
+      border: none;
+      background: transparent;
+      padding: 9px 6px;
+      border-radius: 9px;
+      font-weight: 700;
+      font-size: 0.82rem;
+      cursor: pointer;
+      color: var(--muted);
+      transition: 0.15s ease;
+    }
+
+    .type-btn.active.expense {
+      background: var(--expense-bg);
+      color: var(--expense);
+    }
+
+    .type-btn.active.income {
+      background: var(--income-bg);
+      color: var(--income);
+    }
+
+    .type-btn.active.transfer {
+      background: var(--transfer-bg);
+      color: var(--transfer);
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.79rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.93rem;
+      color: var(--text);
+      background: #fff;
+      font-family: inherit;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+    }
+
+    .preset-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 7px;
+    }
+
+    .chip-btn {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--text);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .chip-btn:active {
+      background: #e2e8f0;
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-primary {
+      width: 100%;
+      border: none;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.94rem;
+      padding: 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-secondary {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.79rem;
+      padding: 8px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg);
+    }
+
+    .btn-excel {
+      border: 1px solid #86efac;
+      background: #f0fdf4;
+      color: #15803d;
+      font-weight: 700;
+      font-size: 0.79rem;
+      padding: 8px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .edit-banner {
+      display: none;
+      background: var(--warn-bg);
+      color: var(--warn);
+      border: 1px solid #fcd34d;
+      padding: 8px 11px;
+      border-radius: 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      margin-bottom: 12px;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .edit-banner.show {
+      display: flex;
+    }
+
+    /* Panel Tes Koneksi */
+    .conn-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .conn-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #f8fafc;
+    }
+
+    .conn-name {
+      font-size: 0.83rem;
+      font-weight: 700;
+    }
+
+    .conn-detail {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .conn-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      background: #e2e8f0;
+      color: #475569;
+    }
+
+    .conn-badge.ok {
+      background: var(--income-bg);
+      color: var(--income);
+    }
+
+    .conn-badge.err {
+      background: var(--expense-bg);
+      color: var(--expense);
+    }
+
+    .conn-badge.testing {
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+
+    /* Rekap Bulanan, Perbandingan & Anggaran */
+    .month-summary-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .mini-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .mini-label {
+      font-size: 0.69rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .mini-val {
+      font-size: 0.9rem;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+
+    .mom-badge {
+      font-size: 0.77rem;
+      font-weight: 600;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+      color: var(--muted);
+    }
+
+    .chart-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .chart-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .chart-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      font-weight: 600;
+      gap: 8px;
+    }
+
+    .budget-tag {
+      font-size: 0.71rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .budget-ok {
+      background: var(--income-bg);
+      color: var(--income);
+    }
+
+    .budget-near {
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+
+    .budget-over {
+      background: var(--expense-bg);
+      color: var(--expense);
+    }
+
+    .chart-track {
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .chart-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #ef4444, #dc2626);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .chart-fill.safe {
+      background: linear-gradient(90deg, #10b981, #059669);
+    }
+
+    .chart-fill.warning {
+      background: linear-gradient(90deg, #f59e0b, #d97706);
+    }
+
+    /* Daftar & Filter */
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .filters select, .filters input {
+      width: auto;
+      flex: 1 1 120px;
+      padding: 8px 10px;
+      font-size: 0.84rem;
+    }
+
+    .tx-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tx-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #fafbfc;
+    }
+
+    .tx-left {
+      min-width: 0;
+    }
+
+    .tx-cat {
+      font-weight: 700;
+      font-size: 0.91rem;
+    }
+
+    .tx-meta {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .tx-right {
+      text-align: right;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .tx-amount {
+      font-weight: 800;
+      font-size: 0.93rem;
+      margin-right: 4px;
+    }
+
+    .tx-amount.income {
+      color: var(--income);
+    }
+
+    .tx-amount.expense {
+      color: var(--expense);
+    }
+
+    .tx-amount.transfer {
+      color: var(--transfer);
+    }
+
+    .icon-action {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 5px 8px;
+      border-radius: 8px;
+    }
+
+    .icon-action:hover {
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .icon-action.del:hover {
+      background: var(--expense-bg);
+      color: var(--expense);
+      border-color: #fecaca;
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 20px 12px;
+      font-size: 0.87rem;
+    }
+
+    .setting-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .setting-row input, .setting-row select {
+      padding: 8px 10px;
+      font-size: 0.85rem;
+    }
+
+    .toggle-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      opacity: 0;
+      transition: 0.25s ease;
+      z-index: 3000;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <!-- Layar Kunci PIN -->
+  <div class="lock-screen" id="lockScreen">
+    <div class="lock-box">
+      <h2 class="lock-title">Keuangan Pribadi</h2>
+      <div class="lock-sub">Masukkan PIN untuk membuka aplikasi</div>
+
+      <div class="pin-display" id="pinDots"></div>
+
+      <div class="keypad">
+        <button type="button" class="key-btn" onclick="pressPin('1')">1</button>
+        <button type="button" class="key-btn" onclick="pressPin('2')">2</button>
+        <button type="button" class="key-btn" onclick="pressPin('3')">3</button>
+        <button type="button" class="key-btn" onclick="pressPin('4')">4</button>
+        <button type="button" class="key-btn" onclick="pressPin('5')">5</button>
+        <button type="button" class="key-btn" onclick="pressPin('6')">6</button>
+        <button type="button" class="key-btn" onclick="pressPin('7')">7</button>
+        <button type="button" class="key-btn" onclick="pressPin('8')">8</button>
+        <button type="button" class="key-btn" onclick="pressPin('9')">9</button>
+        <button type="button" class="key-btn small-text" onclick="clearPin()">Hapus</button>
+        <button type="button" class="key-btn" onclick="pressPin('0')">0</button>
+        <button type="button" class="key-btn small-text" onclick="submitPin()">Masuk</button>
+      </div>
+
+      <div class="lock-error" id="lockError"></div>
+    </div>
+  </div>
+
+  <!-- Header Utama -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="header-row">
+        <div>
+          <h1 class="app-title">Keuangan Pribadi</h1>
+          <div class="app-sub">Firebase + Google Apps Script Sync</div>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="status-pill" id="syncStatus" title="Klik untuk tes koneksi" onclick="runConnectionTest()">
+            <span class="dot" id="statusDot"></span>
+            <span id="statusText">Tes Koneksi</span>
+          </button>
+          <button type="button" class="lock-icon-btn" id="installPwaBtn" style="display:none;" onclick="installPWA()">Install App</button>
+          <button type="button" class="lock-icon-btn" onclick="lockApp()">Kunci PIN</button>
+        </div>
+      </div>
+
+      <div class="summary-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Saldo Keseluruhan</div>
+          <div class="stat-value" id="totalBalance">Rp 0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Pemasukan (Filter Aktif)</div>
+          <div class="stat-value" id="totalIncome">Rp 0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Pengeluaran (Filter Aktif)</div>
+          <div class="stat-value" id="totalExpense">Rp 0</div>
+        </div>
+      </div>
+
+      <!-- Rincian Saldo per Dompet -->
+      <div class="wallet-grid">
+        <div class="wallet-pill">
+          <div class="wallet-name">Tunai</div>
+          <div class="wallet-amt" id="balTunai">Rp 0</div>
+        </div>
+        <div class="wallet-pill">
+          <div class="wallet-name">Bank / Transfer</div>
+          <div class="wallet-amt" id="balBank">Rp 0</div>
+        </div>
+        <div class="wallet-pill">
+          <div class="wallet-name">E-Wallet</div>
+          <div class="wallet-amt" id="balEwallet">Rp 0</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="layout-grid">
+      <!-- Kolom Kiri -->
+      <div class="side-stack">
+        <!-- Form Transaksi & Transfer -->
+        <section class="card">
+          <h2 class="card-title" id="formTitle">Catat Transaksi</h2>
+
+          <div class="edit-banner" id="editBanner">
+            <span>Mode Edit Transaksi</span>
+            <button type="button" class="btn-secondary" style="padding:4px 8px; font-size:0.74rem;" onclick="cancelEdit()">Batal</button>
+          </div>
+
+          <div class="type-switch">
+            <button type="button" class="type-btn expense active" id="btnExpense" onclick="setType('expense')">
+              Pengeluaran
+            </button>
+            <button type="button" class="type-btn income" id="btnIncome" onclick="setType('income')">
+              Pemasukan
+            </button>
+            <button type="button" class="type-btn transfer" id="btnTransfer" onclick="setType('transfer')">
+              Transfer
+            </button>
+          </div>
+
+          <form id="txForm" onsubmit="handleSaveTransaction(event)">
+            <div class="form-group">
+              <label for="amount">Nominal (Rp)</label>
+              <input type="number" id="amount" min="1" step="any" placeholder="Contoh: 25000" required />
+              <div class="preset-row">
+                <button type="button" class="chip-btn" onclick="addPreset(10000)">+10rb</button>
+                <button type="button" class="chip-btn" onclick="addPreset(20000)">+20rb</button>
+                <button type="button" class="chip-btn" onclick="addPreset(50000)">+50rb</button>
+                <button type="button" class="chip-btn" onclick="addPreset(100000)">+100rb</button>
+                <button type="button" class="chip-btn" onclick="clearAmount()">Clear</button>
+              </div>
+            </div>
+
+            <!-- Baris Standar (Pemasukan / Pengeluaran) -->
+            <div class="row-2" id="standardFields">
+              <div class="form-group">
+                <label for="category">Kategori</label>
+                <select id="category"></select>
+              </div>
+              <div class="form-group">
+                <label for="wallet">Dompet / Akun</label>
+                <select id="wallet">
+                  <option value="Tunai">Tunai</option>
+                  <option value="Bank / Transfer">Bank / Transfer</option>
+                  <option value="E-Wallet">E-Wallet</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Baris Transfer Antar-Dompet -->
+            <div class="row-2" id="transferFields" style="display:none;">
+              <div class="form-group">
+                <label for="fromWallet">Dari Dompet</label>
+                <select id="fromWallet">
+                  <option value="Bank / Transfer">Bank / Transfer</option>
+                  <option value="Tunai">Tunai</option>
+                  <option value="E-Wallet">E-Wallet</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="toWallet">Ke Dompet</label>
+                <select id="toWallet">
+                  <option value="Tunai">Tunai</option>
+                  <option value="E-Wallet">E-Wallet</option>
+                  <option value="Bank / Transfer">Bank / Transfer</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="date">Tanggal</label>
+              <input type="date" id="date" required />
+            </div>
+
+            <div class="form-group">
+              <label for="note">Catatan (Opsional)</label>
+              <input type="text" id="note" placeholder="Keterangan singkat transaksi..." />
+            </div>
+
+            <button type="submit" class="btn-primary" id="submitBtn">Simpan Transaksi</button>
+          </form>
+        </section>
+
+        <!-- Menu Tes Koneksi Server (Firebase & GAS) -->
+        <section class="card" id="connectionCard">
+          <div class="card-title">
+            <span>Status & Tes Koneksi</span>
+            <button type="button" class="btn-secondary" id="btnTestConn" onclick="runConnectionTest()">Tes Koneksi</button>
+          </div>
+
+          <div class="conn-list">
+            <div class="conn-row">
+              <div>
+                <div class="conn-name">Firebase Realtime DB</div>
+                <div class="conn-detail" id="fbConnDetail">Belum diuji</div>
+              </div>
+              <span class="conn-badge" id="fbConnBadge">Menunggu</span>
+            </div>
+
+            <div class="conn-row">
+              <div>
+                <div class="conn-name">Google Apps Script (Sheets)</div>
+                <div class="conn-detail" id="gasConnDetail">Belum diuji</div>
+              </div>
+              <span class="conn-badge" id="gasConnBadge">Menunggu</span>
+            </div>
+          </div>
+
+          <div style="font-size:0.74rem; color:var(--muted);" id="lastTestTime">
+            Klik "Tes Koneksi" untuk menguji akses baca/tulis Firebase dan respons API Google Sheets.
+          </div>
+        </section>
+
+        <!-- Pengaturan Anggaran Bulanan (Budget Limit) -->
+        <section class="card">
+          <h2 class="card-title">Anggaran Bulanan per Kategori</h2>
+          <div class="setting-row">
+            <select id="budgetCategory">
+              <option value="Konsumsi">Konsumsi</option>
+              <option value="Transportasi">Transportasi</option>
+              <option value="Tagihan & Pulsa">Tagihan & Pulsa</option>
+              <option value="Kebutuhan Rumah">Kebutuhan Rumah</option>
+              <option value="Kesehatan">Kesehatan</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+            <input type="number" id="budgetAmount" min="0" placeholder="Batas Rp (0=hapus)" />
+            <button type="button" class="btn-secondary" onclick="saveBudgetLimit()">Atur</button>
+          </div>
+          <div style="font-size:0.75rem; color:var(--muted);">
+            Batas anggaran akan muncul otomatis sebagai indikator warna pada grafik pengeluaran bulanan.
+          </div>
+        </section>
+
+        <!-- Keamanan & Cadangan -->
+        <section class="card">
+          <h2 class="card-title">Keamanan & Cadangan Data</h2>
+          <div class="setting-row">
+            <input type="password" inputmode="numeric" pattern="[0-9]*" id="newPinInput" maxlength="8" placeholder="PIN baru (4-8 angka)" />
+            <button type="button" class="btn-secondary" onclick="updatePin()">Simpan PIN</button>
+          </div>
+
+          <div class="btn-group" style="margin-bottom:10px;">
+            <button type="button" class="btn-secondary" onclick="exportBackupJSON()">Backup JSON</button>
+            <button type="button" class="btn-secondary" onclick="document.getElementById('restoreFile').click()">Restore JSON</button>
+            <input type="file" id="restoreFile" accept=".json" style="display:none;" onchange="importBackupJSON(event)" />
+          </div>
+
+          <label class="toggle-line">
+            <span>Auto-kunci PIN saat pindah aplikasi/tab</span>
+            <input type="checkbox" id="autoLockToggle" style="width:auto;" onchange="toggleAutoLock()" />
+          </label>
+        </section>
+      </div>
+
+      <!-- Kolom Kanan -->
+      <div class="main-stack">
+        <!-- Rekap Bulanan, Perbandingan & Grafik Anggaran -->
+        <section class="card">
+          <div class="card-title">
+            <span>Rekap Bulanan & Anggaran Kategori</span>
+            <input type="month" id="recapMonth" style="width:auto; padding:6px 10px; font-size:0.82rem;" onchange="renderRecapAndChart()" />
+          </div>
+
+          <div class="month-summary-bar">
+            <div class="mini-box">
+              <div class="mini-label">Masuk Bulan Ini</div>
+              <div class="mini-val" id="monthIncome" style="color:var(--income);">Rp 0</div>
+            </div>
+            <div class="mini-box">
+              <div class="mini-label">Keluar Bulan Ini</div>
+              <div class="mini-val" id="monthExpense" style="color:var(--expense);">Rp 0</div>
+            </div>
+            <div class="mini-box">
+              <div class="mini-label">Selisih Bulan Ini</div>
+              <div class="mini-val" id="monthNet">Rp 0</div>
+            </div>
+          </div>
+
+          <div class="mom-badge" id="momComparison">Memuat perbandingan bulan lalu...</div>
+
+          <div class="chart-list" id="categoryChart"></div>
+        </section>
+
+        <!-- Daftar & Filter Transaksi -->
+        <section class="card">
+          <div class="card-title">
+            <span>Riwayat Transaksi</span>
+            <div class="btn-group">
+              <button type="button" class="btn-excel" onclick="exportToExcel()">Export .XLSX</button>
+              <button type="button" class="btn-secondary" id="syncBtn" onclick="syncAllToGAS()">Sync ke Sheets</button>
+            </div>
+          </div>
+
+          <div class="filters">
+            <select id="filterType" onchange="renderAll()">
+              <option value="all">Semua Jenis</option>
+              <option value="expense">Pengeluaran</option>
+              <option value="income">Pemasukan</option>
+              <option value="transfer">Transfer</option>
+            </select>
+            <select id="filterWallet" onchange="renderAll()">
+              <option value="all">Semua Dompet</option>
+              <option value="Tunai">Tunai</option>
+              <option value="Bank / Transfer">Bank / Transfer</option>
+              <option value="E-Wallet">E-Wallet</option>
+            </select>
+            <input type="month" id="filterMonth" onchange="renderAll()" />
+            <button type="button" class="btn-secondary" onclick="resetFilters()">Reset</button>
+          </div>
+
+          <div class="tx-list" id="txList"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getDatabase,
+      ref,
+      set,
+      remove,
+      onValue
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // KONFIGURASI PERMANEN GOOGLE APPS SCRIPT & FIREBASE
+    const GAS_WEB_APP_URL =
+      "https://script.google.com/macros/s/AKfycbzjJLDsSzQSZSwQ-t7fKqatdq0E1eVJSEA8m1IfvRQiEJeBEvWwBUfu0UcLNyAcGEg/exec";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyC0v0jYk4YE_m1uTDuLQGd03HJ5W590ahU",
+      authDomain: "imam84-e63cf.firebaseapp.com",
+      databaseURL: "https://imam84-e63cf-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "imam84-e63cf",
+      storageBucket: "imam84-e63cf.firebasestorage.app",
+      messagingSenderId: "93320325616",
+      appId: "1:93320325616:web:b0544e05c7b45a3e045535",
+      measurementId: "G-0WBTH9QPQF"
+    };
+
+    const LOCAL_KEY = "keuangan_pribadi_imam84_v3";
+    const BUDGET_KEY = "keuangan_pribadi_budgets_v1";
+    const QUEUE_KEY = "keuangan_pribadi_gas_queue_v1";
+    const PIN_KEY = "keuangan_pribadi_pin_v2";
+    const AUTOLOCK_KEY = "keuangan_pribadi_autolock_v1";
+    const DEFAULT_PIN = "5584";
+
+    const CATEGORIES = {
+      expense: ["Konsumsi", "Transportasi", "Tagihan & Pulsa", "Kebutuhan Rumah", "Kesehatan", "Lainnya"],
+      income: ["Gaji / Tunjangan", "Honor / Jasa", "Bonus", "Hasil Usaha", "Lainnya"],
+      transfer: ["Pindah Saldo"]
+    };
+
+    let currentType = "expense";
+    let editingId = null;
+    let transactions = loadJSON(LOCAL_KEY, []);
+    let budgets = loadJSON(BUDGET_KEY, {});
+    let gasQueue = loadJSON(QUEUE_KEY, []);
+    let enteredPin = "";
+    let deferredPrompt = null;
+
+    // Setup PWA Manifest dinamis untuk Add to Home Screen
+    (function initPWAManifest() {
+      const iconSvg = encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="40" fill="#0f766e"/><text x="96" y="118" font-size="88" font-family="Arial,sans-serif" font-weight="bold" fill="#ffffff" text-anchor="middle">Rp</text></svg>`
+      );
+      const manifest = {
+        name: "Keuangan Pribadi — Imam Syafii",
+        short_name: "KeuanganKu",
+        start_url: "./",
+        display: "standalone",
+        background_color: "#0f172a",
+        theme_color: "#0f766e",
+        icons: [
+          {
+            src: `data:image/svg+xml,${iconSvg}`,
+            sizes: "192x192",
+            type: "image/svg+xml"
+          }
+        ]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: "application/json" });
+      document.getElementById("pwaManifest").href = URL.createObjectURL(blob);
+    })();
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById("installPwaBtn").style.display = "inline-block";
+    });
+
+    window.installPWA = async function () {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById("installPwaBtn").style.display = "none";
+    };
+
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function saveJSON(key, data) {
+      try {
+        localStorage.setItem(key, JSON.stringify(data));
+      } catch {}
+    }
+
+    function getStoredPin() {
+      return localStorage.getItem(PIN_KEY) || DEFAULT_PIN;
+    }
+
+    // Logika PIN & Auto-Lock
+    function renderPinDots() {
+      const len = getStoredPin().length;
+      const container = document.getElementById("pinDots");
+      container.innerHTML = Array.from({ length: len })
+        .map((_, idx) => `<span class="pin-dot ${idx < enteredPin.length ? "filled" : ""}"></span>`)
+        .join("");
+    }
+
+    window.pressPin = function (digit) {
+      const targetLen = getStoredPin().length;
+      if (enteredPin.length >= targetLen) return;
+      enteredPin += digit;
+      document.getElementById("lockError").textContent = "";
+      renderPinDots();
+      if (enteredPin.length === targetLen) {
+        submitPin();
+      }
+    };
+
+    window.clearPin = function () {
+      enteredPin = "";
+      document.getElementById("lockError").textContent = "";
+      renderPinDots();
+    };
+
+    window.submitPin = function () {
+      if (enteredPin === getStoredPin()) {
+        enteredPin = "";
+        renderPinDots();
+        document.getElementById("lockScreen").classList.add("hidden");
+      } else {
+        document.getElementById("lockError").textContent = "PIN salah, silakan coba lagi.";
+        enteredPin = "";
+        renderPinDots();
+      }
+    };
+
+    window.lockApp = function () {
+      enteredPin = "";
+      renderPinDots();
+      document.getElementById("lockError").textContent = "";
+      document.getElementById("lockScreen").classList.remove("hidden");
+    };
+
+    window.updatePin = function () {
+      const val = document.getElementById("newPinInput").value.trim();
+      if (!/^\d{4,8}$/.test(val)) {
+        showToast("PIN harus 4 sampai 8 digit angka");
+        return;
+      }
+      localStorage.setItem(PIN_KEY, val);
+      document.getElementById("newPinInput").value = "";
+      renderPinDots();
+      showToast("PIN berhasil diperbarui");
+    };
+
+    window.toggleAutoLock = function () {
+      const checked = document.getElementById("autoLockToggle").checked;
+      localStorage.setItem(AUTOLOCK_KEY, checked ? "1" : "0");
+    };
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && localStorage.getItem(AUTOLOCK_KEY) === "1") {
+        lockApp();
+      }
+    });
+
+    // Firebase Realtime Database (Transaksi + Anggaran)
+    let db = null;
+    try {
+      const app = initializeApp(firebaseConfig);
+      db = getDatabase(app);
+      setStatus("Terhubung", "#4ade80");
+
+      onValue(
+        ref(db, ".info/connected"),
+        (snap) => {
+          if (snap.val() === true) {
+            setStatus("Firebase OK", "#4ade80");
+          } else {
+            setStatus("Terputus", "#facc15");
+          }
+        }
+      );
+
+      onValue(
+        ref(db, "transactions"),
+        (snapshot) => {
+          const val = snapshot.val();
+          if (val && typeof val === "object") {
+            transactions = Object.values(val).sort((a, b) => {
+              if (b.date !== a.date) return b.date.localeCompare(a.date);
+              return (b.createdAt || 0) - (a.createdAt || 0);
+            });
+          } else {
+            transactions = [];
+          }
+          saveJSON(LOCAL_KEY, transactions);
+          renderAll();
+        },
+        (err) => {
+          console.error(err);
+          setStatus("Mode Lokal", "#facc15");
+        }
+      );
+
+      onValue(ref(db, "budgets"), (snapshot) => {
+        const val = snapshot.val();
+        if (val && typeof val === "object") {
+          budgets = val;
+          saveJSON(BUDGET_KEY, budgets);
+          renderRecapAndChart();
+        }
+      });
+    } catch (e) {
+      console.error(e);
+      setStatus("Mode Lokal", "#facc15");
+    }
+
+    function setStatus(text, color) {
+      document.getElementById("statusText").textContent = text;
+      document.getElementById("statusDot").style.background = color;
+    }
+
+    function setConnIndicator(prefix, state, badgeText, detailText) {
+      const badge = document.getElementById(prefix + "ConnBadge");
+      const detail = document.getElementById(prefix + "ConnDetail");
+      badge.className = "conn-badge " + (state || "");
+      badge.textContent = badgeText;
+      detail.textContent = detailText;
+    }
+
+    // Menu Tes Koneksi Firebase & Google Apps Script
+    window.runConnectionTest = async function () {
+      const btn = document.getElementById("btnTestConn");
+      btn.disabled = true;
+      btn.textContent = "Menguji...";
+      setStatus("Menguji...", "#facc15");
+
+      if (!navigator.onLine) {
+        setConnIndicator("fb", "err", "Offline", "Perangkat tidak terhubung ke internet");
+        setConnIndicator("gas", "err", "Offline", "Perangkat tidak terhubung ke internet");
+        setStatus("Offline", "#f87171");
+        btn.disabled = false;
+        btn.textContent = "Tes Koneksi";
+        showToast("Perangkat sedang offline");
+        return;
+      }
+
+      // 1. Uji tulis & hapus cepat ke Firebase Realtime Database
+      let fbOk = false;
+      setConnIndicator("fb", "testing", "Menguji...", "Menguji tulis/hapus node Firebase...");
+      if (!db) {
+        setConnIndicator("fb", "err", "Gagal", "SDK Firebase gagal diinisialisasi");
+      } else {
+        const t0 = performance.now();
+        try {
+          const pingRef = ref(db, "_connection_test/ping");
+          await Promise.race([
+            set(pingRef, { ts: Date.now() }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout 8 detik (cek Rules/URL DB)")), 8000))
+          ]);
+          await remove(pingRef);
+          const ms = Math.round(performance.now() - t0);
+          fbOk = true;
+          setConnIndicator("fb", "ok", "Terhubung", `Baca/tulis berhasil (${ms} ms)`);
+        } catch (err) {
+          setConnIndicator("fb", "err", "Gagal", err.message || "Akses ditolak / timeout");
+        }
+      }
+
+      // 2. Uji GET ke Google Apps Script Web App
+      let gasOk = false;
+      setConnIndicator("gas", "testing", "Menguji...", "Menghubungi Web App Google Sheets...");
+      const g0 = performance.now();
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        const res = await fetch(GAS_WEB_APP_URL, {
+          method: "GET",
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        const ms = Math.round(performance.now() - g0);
+        if (res.ok) {
+          const json = await res.json();
+          gasOk = true;
+          setConnIndicator("gas", "ok", "Terhubung", `${json.message || "API aktif"} (${ms} ms)`);
+        } else {
+          setConnIndicator("gas", "err", `HTTP ${res.status}`, "Pastikan akses deployment: Anyone");
+        }
+      } catch (err) {
+        setConnIndicator(
+          "gas",
+          "err",
+          "Gagal",
+          err.name === "AbortError" ? "Timeout 10 detik" : "Gagal mengakses URL GAS (cek deployment)"
+        );
+      }
+
+      // Perbarui status utama di header
+      if (fbOk && gasOk) {
+        setStatus("Semua Terhubung", "#4ade80");
+        showToast("Firebase & Google Sheets terhubung!");
+      } else if (fbOk || gasOk) {
+        setStatus("Sebagian OK", "#facc15");
+        showToast("Salah satu layanan belum terhubung, cek detail.");
+      } else {
+        setStatus("Gagal Terhubung", "#f87171");
+        showToast("Koneksi Firebase & GAS gagal.");
+      }
+
+      document.getElementById("lastTestTime").textContent =
+        "Terakhir diuji: " + new Date().toLocaleTimeString("id-ID");
+      btn.disabled = false;
+      btn.textContent = "Tes Koneksi";
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function formatRupiah(num) {
+      return new Intl.NumberFormat("id-ID", {
+        style: "currency",
+        currency: "IDR",
+        maximumFractionDigits: 0
+      }).format(Number(num) || 0);
+    }
+
+    function populateCategories() {
+      const select = document.getElementById("category");
+      select.innerHTML = (CATEGORIES[currentType] || [])
+        .map((c) => `<option value="${c}">${c}</option>`)
+        .join("");
+    }
+
+    window.setType = function (type) {
+      currentType = type;
+      document.getElementById("btnExpense").classList.toggle("active", type === "expense");
+      document.getElementById("btnIncome").classList.toggle("active", type === "income");
+      document.getElementById("btnTransfer").classList.toggle("active", type === "transfer");
+
+      const isTransfer = type === "transfer";
+      document.getElementById("standardFields").style.display = isTransfer ? "none" : "grid";
+      document.getElementById("transferFields").style.display = isTransfer ? "grid" : "none";
+      populateCategories();
+    };
+
+    window.addPreset = function (val) {
+      const input = document.getElementById("amount");
+      input.value = (Number(input.value) || 0) + val;
+    };
+
+    window.clearAmount = function () {
+      document.getElementById("amount").value = "";
+    };
+
+    // Antrean Offline untuk GAS
+    function updateQueueBadge() {
+      const btn = document.getElementById("syncBtn");
+      btn.textContent = gasQueue.length > 0 ? `Sync (${gasQueue.length})` : "Sync ke Sheets";
+    }
+
+    async function sendToGAS(payload, enqueueOnFail = true) {
+      if (!navigator.onLine) {
+        if (enqueueOnFail) {
+          gasQueue.push(payload);
+          saveJSON(QUEUE_KEY, gasQueue);
+          updateQueueBadge();
+        }
+        return false;
+      }
+      try {
+        await fetch(GAS_WEB_APP_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        return true;
+      } catch (err) {
+        console.error("GAS error:", err);
+        if (enqueueOnFail) {
+          gasQueue.push(payload);
+          saveJSON(QUEUE_KEY, gasQueue);
+          updateQueueBadge();
+        }
+        return false;
+      }
+    }
+
+    async function flushGasQueue() {
+      if (!navigator.onLine || gasQueue.length === 0) return;
+      const pending = [...gasQueue];
+      gasQueue = [];
+      saveJSON(QUEUE_KEY, gasQueue);
+      updateQueueBadge();
+      for (const item of pending) {
+        await sendToGAS(item, true);
+      }
+    }
+
+    window.addEventListener("online", () => {
+      flushGasQueue();
+      showToast("Koneksi pulih — antrean disinkronkan");
+    });
+
+    // Simpan / Edit Transaksi & Transfer
+    window.handleSaveTransaction = async function (event) {
+      event.preventDefault();
+      const amount = Number(document.getElementById("amount").value);
+      const date = document.getElementById("date").value;
+      const note = document.getElementById("note").value.trim();
+
+      if (!amount || amount <= 0 || !date) return;
+
+      let category = document.getElementById("category").value;
+      let wallet = document.getElementById("wallet").value;
+      let toWallet = "";
+
+      if (currentType === "transfer") {
+        wallet = document.getElementById("fromWallet").value;
+        toWallet = document.getElementById("toWallet").value;
+        if (wallet === toWallet) {
+          showToast("Dompet asal dan tujuan tidak boleh sama");
+          return;
+        }
+        category = "Transfer Saldo";
+      }
+
+      const isEdit = Boolean(editingId);
+      const id = isEdit ? editingId : "TRX_" + Date.now();
+      const existing = transactions.find((t) => t.id === id);
+
+      const record = {
+        id,
+        type: currentType,
+        amount,
+        category,
+        wallet,
+        toWallet,
+        date,
+        note,
+        createdAt: existing ? existing.createdAt : Date.now(),
+        updatedAt: Date.now()
+      };
+
+      transactions = [record, ...transactions.filter((t) => t.id !== id)].sort((a, b) => {
+        if (b.date !== a.date) return b.date.localeCompare(a.date);
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+      saveJSON(LOCAL_KEY, transactions);
+      renderAll();
+
+      if (db) {
+        try {
+          await set(ref(db, "transactions/" + id), record);
+        } catch (err) {
+          console.error("Firebase save error:", err);
+        }
+      }
+
+      await sendToGAS({ action: isEdit ? "edit" : "add", data: record });
+
+      cancelEdit();
+      showToast(isEdit ? "Transaksi diperbarui" : "Transaksi tersimpan");
+    };
+
+    window.startEditTransaction = function (id) {
+      const tx = transactions.find((t) => t.id === id);
+      if (!tx) return;
+
+      editingId = tx.id;
+      setType(tx.type || "expense");
+      document.getElementById("amount").value = tx.amount;
+      document.getElementById("date").value = tx.date;
+      document.getElementById("note").value = tx.note || "";
+
+      if (tx.type === "transfer") {
+        document.getElementById("fromWallet").value = tx.wallet || "Bank / Transfer";
+        document.getElementById("toWallet").value = tx.toWallet || "Tunai";
+      } else {
+        document.getElementById("category").value = tx.category;
+        document.getElementById("wallet").value = tx.wallet || "Tunai";
+      }
+
+      document.getElementById("formTitle").textContent = "Edit Transaksi";
+      document.getElementById("submitBtn").textContent = "Simpan Perubahan";
+      document.getElementById("editBanner").classList.add("show");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    window.cancelEdit = function () {
+      editingId = null;
+      document.getElementById("amount").value = "";
+      document.getElementById("note").value = "";
+      document.getElementById("formTitle").textContent = "Catat Transaksi";
+      document.getElementById("submitBtn").textContent = "Simpan Transaksi";
+      document.getElementById("editBanner").classList.remove("show");
+    };
+
+    window.deleteTransaction = async function (id) {
+      if (!confirm("Hapus transaksi ini?")) return;
+
+      if (editingId === id) cancelEdit();
+      transactions = transactions.filter((t) => t.id !== id);
+      saveJSON(LOCAL_KEY, transactions);
+      renderAll();
+
+      if (db) {
+        try {
+          await remove(ref(db, "transactions/" + id));
+        } catch (err) {
+          console.error("Firebase delete error:", err);
+        }
+      }
+
+      await sendToGAS({ action: "delete", id });
+      showToast("Transaksi dihapus");
+    };
+
+    // Pengaturan Anggaran Bulanan (Budget Limit)
+    window.saveBudgetLimit = async function () {
+      const cat = document.getElementById("budgetCategory").value;
+      const amt = Number(document.getElementById("budgetAmount").value);
+
+      if (amt <= 0) {
+        delete budgets[cat];
+      } else {
+        budgets[cat] = amt;
+      }
+      saveJSON(BUDGET_KEY, budgets);
+      document.getElementById("budgetAmount").value = "";
+      renderRecapAndChart();
+
+      if (db) {
+        try {
+          await set(ref(db, "budgets"), budgets);
+        } catch (err) {
+          console.error(err);
+        }
+      }
+      showToast(amt <= 0 ? `Batas anggaran ${cat} dihapus` : `Anggaran ${cat} diatur`);
+    };
+
+    window.syncAllToGAS = async function () {
+      showToast("Menyinkronkan penuh ke Google Sheets...");
+      gasQueue = [];
+      saveJSON(QUEUE_KEY, gasQueue);
+      updateQueueBadge();
+      await sendToGAS({ action: "sync_all", records: transactions }, false);
+      showToast("Sinkronisasi ke Google Sheets selesai");
+    };
+
+    window.resetFilters = function () {
+      document.getElementById("filterType").value = "all";
+      document.getElementById("filterWallet").value = "all";
+      document.getElementById("filterMonth").value = "";
+      renderAll();
+    };
+
+    function getFilteredTransactions() {
+      const fType = document.getElementById("filterType").value;
+      const fWallet = document.getElementById("filterWallet").value;
+      const fMonth = document.getElementById("filterMonth").value;
+      return transactions.filter((t) => {
+        const matchType = fType === "all" || t.type === fType;
+        const matchWallet =
+          fWallet === "all" ||
+          t.wallet === fWallet ||
+          (t.type === "transfer" && t.toWallet === fWallet);
+        const matchMonth = !fMonth || (t.date && t.date.startsWith(fMonth));
+        return matchType && matchWallet && matchMonth;
+      });
+    }
+
+    function getPrevMonthStr(ym) {
+      if (!ym || !ym.includes("-")) return "";
+      const [y, m] = ym.split("-").map(Number);
+      const d = new Date(y, m - 2, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    window.renderRecapAndChart = function () {
+      const monthVal = document.getElementById("recapMonth").value;
+      const monthTx = transactions.filter((t) => !monthVal || (t.date && t.date.startsWith(monthVal)));
+
+      let mInc = 0;
+      let mExp = 0;
+      const catTotals = {};
+
+      monthTx.forEach((t) => {
+        const amt = Number(t.amount) || 0;
+        if (t.type === "income") {
+          mInc += amt;
+        } else if (t.type === "expense") {
+          mExp += amt;
+          const cat = t.category || "Lainnya";
+          catTotals[cat] = (catTotals[cat] || 0) + amt;
+        }
+      });
+
+      document.getElementById("monthIncome").textContent = formatRupiah(mInc);
+      document.getElementById("monthExpense").textContent = formatRupiah(mExp);
+      document.getElementById("monthNet").textContent = formatRupiah(mInc - mExp);
+
+      const momEl = document.getElementById("momComparison");
+      if (monthVal) {
+        const prevYm = getPrevMonthStr(monthVal);
+        const prevExp = transactions
+          .filter((t) => t.type === "expense" && t.date && t.date.startsWith(prevYm))
+          .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+
+        if (prevExp === 0) {
+          momEl.textContent = `Pengeluaran bulan lalu (${prevYm}): Rp 0`;
+        } else {
+          const diff = mExp - prevExp;
+          const pct = Math.round((Math.abs(diff) / prevExp) * 100);
+          if (diff > 0) {
+            momEl.innerHTML = `Pengeluaran naik <strong style="color:var(--expense);">+${pct}%</strong> (${formatRupiah(diff)}) dibanding ${prevYm}`;
+          } else if (diff < 0) {
+            momEl.innerHTML = `Pengeluaran hemat <strong style="color:var(--income);">-${pct}%</strong> (${formatRupiah(Math.abs(diff))}) dibanding ${prevYm}`;
+          } else {
+            momEl.textContent = `Pengeluaran sama persis dengan bulan lalu (${prevYm})`;
+          }
+        }
+      } else {
+        momEl.textContent = "Pilih bulan untuk perbandingan otomatis dengan bulan sebelumnya.";
+      }
+
+      const allCats = new Set([...Object.keys(catTotals), ...Object.keys(budgets)]);
+      const chartEl = document.getElementById("categoryChart");
+
+      if (allCats.size === 0) {
+        chartEl.innerHTML = `<div class="empty">Belum ada pengeluaran atau anggaran pada bulan ini.</div>`;
+        return;
+      }
+
+      const sortedCats = Array.from(allCats)
+        .map((cat) => ({
+          cat,
+          spent: catTotals[cat] || 0,
+          limit: Number(budgets[cat]) || 0
+        }))
+        .sort((a, b) => b.spent - a.spent);
+
+      const maxSpent = Math.max(1, ...sortedCats.map((item) => item.spent));
+
+      chartEl.innerHTML = sortedCats
+        .map(({ cat, spent, limit }) => {
+          let barPct = Math.max(spent > 0 ? 4 : 0, Math.round((spent / maxSpent) * 100));
+          let fillClass = "";
+          let badgeHtml = "";
+
+          if (limit > 0) {
+            const usedPct = Math.round((spent / limit) * 100);
+            barPct = Math.min(100, Math.max(spent > 0 ? 4 : 0, usedPct));
+            if (usedPct >= 100) {
+              fillClass = "";
+              badgeHtml = `<span class="budget-tag budget-over">Over ${usedPct}% (${formatRupiah(limit)})</span>`;
+            } else if (usedPct >= 80) {
+              fillClass = "warning";
+              badgeHtml = `<span class="budget-tag budget-near">${usedPct}% dari ${formatRupiah(limit)}</span>`;
+            } else {
+              fillClass = "safe";
+              badgeHtml = `<span class="budget-tag budget-ok">${usedPct}% dari ${formatRupiah(limit)}</span>`;
+            }
+          }
+
+          return `
+            <div class="chart-row">
+              <div class="chart-meta">
+                <span>${escapeHtml(cat)} ${badgeHtml}</span>
+                <span>${formatRupiah(spent)}</span>
+              </div>
+              <div class="chart-track">
+                <div class="chart-fill ${fillClass}" style="width:${barPct}%"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    };
+
+    window.renderAll = function () {
+      const walletBal = {
+        "Tunai": 0,
+        "Bank / Transfer": 0,
+        "E-Wallet": 0
+      };
+
+      transactions.forEach((t) => {
+        const amt = Number(t.amount) || 0;
+        const w = t.wallet || "Tunai";
+        if (t.type === "income") {
+          walletBal[w] = (walletBal[w] || 0) + amt;
+        } else if (t.type === "expense") {
+          walletBal[w] = (walletBal[w] || 0) - amt;
+        } else if (t.type === "transfer") {
+          const dest = t.toWallet || "Tunai";
+          walletBal[w] = (walletBal[w] || 0) - amt;
+          walletBal[dest] = (walletBal[dest] || 0) + amt;
+        }
+      });
+
+      const totalNetAll = Object.values(walletBal).reduce((a, b) => a + b, 0);
+      document.getElementById("totalBalance").textContent = formatRupiah(totalNetAll);
+      document.getElementById("balTunai").textContent = formatRupiah(walletBal["Tunai"] || 0);
+      document.getElementById("balBank").textContent = formatRupiah(walletBal["Bank / Transfer"] || 0);
+      document.getElementById("balEwallet").textContent = formatRupiah(walletBal["E-Wallet"] || 0);
+
+      const filtered = getFilteredTransactions();
+      let income = 0;
+      let expense = 0;
+      filtered.forEach((t) => {
+        if (t.type === "income") income += Number(t.amount) || 0;
+        else if (t.type === "expense") expense += Number(t.amount) || 0;
+      });
+
+      document.getElementById("totalIncome").textContent = formatRupiah(income);
+      document.getElementById("totalExpense").textContent = formatRupiah(expense);
+
+      const listEl = document.getElementById("txList");
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="empty">Belum ada transaksi sesuai filter.</div>`;
+      } else {
+        listEl.innerHTML = filtered
+          .map((t) => {
+            const sign = t.type === "income" ? "+" : t.type === "transfer" ? "⇄ " : "-";
+            const noteText = t.note ? ` • ${escapeHtml(t.note)}` : "";
+            const walletLabel =
+              t.type === "transfer"
+                ? `${escapeHtml(t.wallet)} → ${escapeHtml(t.toWallet)}`
+                : escapeHtml(t.wallet || "Tunai");
+
+            return `
+              <div class="tx-item">
+                <div class="tx-left">
+                  <div class="tx-cat">${escapeHtml(t.category)}</div>
+                  <div class="tx-meta">${escapeHtml(t.date)} • ${walletLabel}${noteText}</div>
+                </div>
+                <div class="tx-right">
+                  <div class="tx-amount ${t.type}">${sign}${formatRupiah(t.amount)}</div>
+                  <button type="button" class="icon-action" title="Edit" onclick="startEditTransaction('${t.id}')">Edit</button>
+                  <button type="button" class="icon-action del" title="Hapus" onclick="deleteTransaction('${t.id}')">✕</button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      renderRecapAndChart();
+    };
+
+    window.exportToExcel = function () {
+      if (typeof XLSX === "undefined") {
+        showToast("Pustaka Excel belum termuat, cek koneksi internet");
+        return;
+      }
+
+      const filtered = getFilteredTransactions();
+      if (filtered.length === 0) {
+        showToast("Tidak ada data transaksi untuk di-export");
+        return;
+      }
+
+      const rows = filtered.map((t, idx) => ({
+        No: idx + 1,
+        ID: t.id,
+        Tanggal: t.date,
+        Jenis: t.type === "income" ? "Pemasukan" : t.type === "transfer" ? "Transfer" : "Pengeluaran",
+        Kategori: t.category,
+        "Dompet / Akun": t.type === "transfer" ? `${t.wallet} -> ${t.toWallet}` : t.wallet || "Tunai",
+        "Nominal (Rp)": Number(t.amount) || 0,
+        Catatan: t.note || "-"
+      }));
+
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.json_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, ws, "Transaksi Keuangan");
+
+      const monthTag = document.getElementById("filterMonth").value || "Semua_Periode";
+      XLSX.writeFile(wb, `Keuangan_Pribadi_${monthTag}.xlsx`);
+      showToast("Laporan Excel (.xlsx) berhasil diunduh");
+    };
+
+    window.exportBackupJSON = function () {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        budgets,
+        transactions
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Backup_Keuangan_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Backup JSON berhasil diunduh");
+    };
+
+    window.importBackupJSON = function (event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const importedTx = Array.isArray(parsed) ? parsed : parsed.transactions;
+          if (!Array.isArray(importedTx)) throw new Error("Format tidak valid");
+
+          transactions = importedTx;
+          saveJSON(LOCAL_KEY, transactions);
+
+          if (parsed.budgets && typeof parsed.budgets === "object") {
+            budgets = parsed.budgets;
+            saveJSON(BUDGET_KEY, budgets);
+          }
+
+          renderAll();
+
+          if (db) {
+            const mapObj = {};
+            transactions.forEach((t) => {
+              if (t.id) mapObj[t.id] = t;
+            });
+            await set(ref(db, "transactions"), mapObj);
+            await set(ref(db, "budgets"), budgets);
+          }
+
+          await sendToGAS({ action: "sync_all", records: transactions }, true);
+          showToast("Restore data berhasil");
+        } catch {
+          showToast("File backup JSON tidak valid");
+        } finally {
+          event.target.value = "";
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Inisialisasi awal
+    const todayStr = new Date().toISOString().slice(0, 10);
+    document.getElementById("date").value = todayStr;
+    document.getElementById("recapMonth").value = todayStr.slice(0, 7);
+    document.getElementById("autoLockToggle").checked = localStorage.getItem(AUTOLOCK_KEY) === "1";
+
+    renderPinDots();
+    updateQueueBadge();
+    populateCategories();
+    renderAll();
+    flushGasQueue();
+  </script>
+</body>
+</html>
